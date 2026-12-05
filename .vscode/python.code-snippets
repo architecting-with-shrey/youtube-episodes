@@ -1,0 +1,45 @@
+{
+  "EP1 Schemas": {
+    "prefix": "ep1_schemas",
+    "body": [
+      "from typing import Literal, Optional",
+      "from pydantic import BaseModel, Field",
+      "",
+      "class AgentConfig(BaseModel):",
+      "    model: str = \"gpt-4o-mini\"",
+      "    max_steps: int = Field(default=5, ge=1, le=15)",
+      "    timeout_seconds: float = 15.0",
+      "    max_tokens: int = 600",
+      "",
+      "class AgentStep(BaseModel):",
+      "    reasoning: str = Field(description=\"Brief step-by-step thought process\")",
+      "    action: Literal[\"search\", \"finish\"]",
+      "    query: Optional[str] = Field(default=None)",
+      "    final_answer: Optional[str] = Field(default=None)"
+    ],
+    "description": "Episode 1 Pydantic schemas for structured outputs"
+  },
+  "EP1 Retry Wrapper": {
+    "prefix": "ep1_retry",
+    "body": [
+      "def call_llm_with_retry(client: OpenAI, messages: list[dict], config: AgentConfig) -> tuple[AgentStep, int]:",
+      "    for attempt in range(3):",
+      "        try:",
+      "            completion = client.beta.chat.completions.parse(",
+      "                model=config.model,",
+      "                messages=messages,",
+      "                response_format=AgentStep,",
+      "                timeout=config.timeout_seconds,",
+      "                max_tokens=config.max_tokens,",
+      "            )",
+      "            tokens = completion.usage.total_tokens if completion.usage else 0",
+      "            return completion.choices[0].message.parsed, tokens",
+      "        except (RateLimitError, APITimeoutError):",
+      "            if attempt == 2:",
+      "                raise",
+      "            time.sleep(2 ** attempt)",
+      "    raise RuntimeError(\"Unreachable retry state\")"
+    ],
+    "description": "Episode 1 exponential backoff retry wrapper"
+  }
+}
